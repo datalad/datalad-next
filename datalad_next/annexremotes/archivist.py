@@ -35,6 +35,8 @@ from dataclasses import dataclass
 
 from pathlib import Path
 from shutil import copyfileobj
+import tarfile
+import zipfile
 from typing import (
     Dict,
     Generator,
@@ -516,26 +518,31 @@ class _ArchiveHandlers:
         return ainfo
 
     def _get_local_handler(self, ainfo: _ArchiveInfo) -> ArchiveOperations:
-        if not ainfo.type:
-            # TODO we could still do mime-type detection. We have the
-            # archive file present locally.
-            # check datalad-core how it is done in archive support
-            raise NotImplementedError
+        assert ainfo.local_path is not None
+        atype = ainfo.type or _detect_archive_type(ainfo.local_path)
 
-        if ainfo.type == ArchiveType.tar:
+        if atype == ArchiveType.tar:
             from datalad_next.archive_operations import TarArchiveOperations
             return TarArchiveOperations(
                 ainfo.local_path,
                 cfg=self._repo.config,
             )
-        elif ainfo.type == ArchiveType.zip:
+        elif atype == ArchiveType.zip:
             from datalad_next.archive_operations import ZipArchiveOperations
             return ZipArchiveOperations(
                 ainfo.local_path,
                 cfg=self._repo.config,
             )
         else:
-            raise NotImplementedError
+            # any other (or undetected) type is left to 7-Zip, which
+            # detects the actual format itself
+            from datalad_next.archive_operations import (
+                SevenZipArchiveOperations,
+            )
+            return SevenZipArchiveOperations(
+                ainfo.local_path,
+                cfg=self._repo.config,
+            )
 
     def _get_remote_handler(
             self,
@@ -558,6 +565,15 @@ class _ArchiveHandlers:
         # now we have the akey locally
         ainfo.local_path = _get_key_contentpath(self._repo, str(akey))
         return self._get_local_handler(ainfo)
+
+
+def _detect_archive_type(path: Path) -> ArchiveType | None:
+    """Detect a ZIP or TAR archive by its content, ``None`` otherwise"""
+    if zipfile.is_zipfile(path):
+        return ArchiveType.zip
+    if tarfile.is_tarfile(path):
+        return ArchiveType.tar
+    return None
 
 
 def _get_key_contentpath(repo: LegacyAnnexRepo, key: str):

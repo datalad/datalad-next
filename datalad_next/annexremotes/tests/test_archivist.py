@@ -2,6 +2,9 @@ from pathlib import (
     Path,
     PurePosixPath,
 )
+import shutil
+import subprocess
+
 import pytest
 
 from .. import UnsupportedRequest
@@ -259,3 +262,52 @@ def test_archivist_unsupported():
         ar.transfer_store('mykey', 'myfile')
     with pytest.raises(UnsupportedRequest):
         ar.remove('mykey')
+
+
+# MD5E: archive type is inferred from the key's '.7z' extension
+# MD5: no extension, archive type must be detected from the content
+@pytest.mark.parametrize('backend', ['MD5E', 'MD5'])
+def test_archivist_7z(archivist_dataset, tmp_path, backend, no_result_rendering):
+    exe = next(
+        (e for e in map(shutil.which, ('7zz', '7z', '7za')) if e), None)
+    if exe is None:
+        pytest.skip('no 7-Zip executable found')
+    ads = archivist_dataset
+
+    content = {'myarchive/a7z/file1.txt': '7zfile1'}
+    for fpath, fcontent in content.items():
+        fpath = tmp_path / PurePosixPath(fpath)
+        fpath.parent.mkdir(parents=True, exist_ok=True)
+        fpath.write_text(fcontent)
+    archive_path = tmp_path / 'myarchive.7z'
+    subprocess.run(
+        [exe, 'a', '-bd', str(archive_path), 'myarchive'],
+        cwd=tmp_path, check=True, stdout=subprocess.DEVNULL,
+    )
+    archive_path_inds = ads.pathobj / '.archives' / archive_path.name
+    ads.repo.call_annex([
+        'addurl', '--backend', backend, '--file', str(archive_path_inds),
+        archive_path.as_uri()])
+    ads.save()
+    akey = ads.status(
+        archive_path_inds, annex='basic', return_type='item-or-list',
+    )['key']
+
+    def _check_content():
+        for fpath, fcontent in content.items():
+            assert (ads.pathobj / fpath).read_text() == fcontent
+
+    # retrieval from a local archive, no type declared in the locators
+    for fpath, fcontent in content.items():
+        ads.repo.call_annex([
+            'addurl', '--file', str(PurePosixPath(fpath)),
+            f'dl+archive:{akey}#path={fpath}&size={len(fcontent)}',
+        ])
+    ads.save()
+    _check_content()
+
+    # retrieval with the archive obtained first
+    ads.drop('.archives')
+    ads.drop('myarchive')
+    ads.get('myarchive')
+    _check_content()
