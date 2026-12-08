@@ -172,12 +172,13 @@ class ORARemote(SpecialRemote):
     # PATCH: add a close function to ensure that all IO-abstraction objects are
     # closed.
     def close(self):
-        if self._io:
-            self._io.close()
-            self._io = None
-        if self._push_io:
-            self._push_io.close()
-            self._push_io = None
+        # only some IO abstractions (e.g., SSHRemoteIO) have a `close()`,
+        # LocalIO and HTTPRemoteIO do not
+        for attr in ('_io', '_push_io'):
+            io = getattr(self, attr)
+            if io is not None and hasattr(io, 'close'):
+                io.close()
+            setattr(self, attr, None)
 
     def verify_store(self):
         """Check whether the store exists and reports a layout version we
