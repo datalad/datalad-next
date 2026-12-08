@@ -32,6 +32,28 @@ def test_archivistlocator():
     assert ArchivistLocator.from_str(
         'dl+archive:MD5E-s1--e9f624eb778e6f945771c543b6e9c7b2.zip#path=f.txt'
     ).atype == ArchiveType.zip
+    assert ArchivistLocator.from_str(
+        'dl+archive:MD5E-s1--e9f624eb778e6f945771c543b6e9c7b2.7z#path=f.txt'
+    ).atype == ArchiveType.sevenzip
+    assert ArchivistLocator.from_str(
+        'dl+archive:MD5E-s1--e9f624eb778e6f945771c543b6e9c7b2.rar#path=f.txt'
+    ).atype == ArchiveType.rar
+    # no type for unknown or missing extensions
+    assert ArchivistLocator.from_str(
+        'dl+archive:MD5E-s1--e9f624eb778e6f945771c543b6e9c7b2.txt#path=f.txt'
+    ).atype is None
+    assert ArchivistLocator.from_str(
+        'dl+archive:MD5E-s1--e9f624eb778e6f945771c543b6e9c7b2#path=f.txt'
+    ).atype is None
+
+
+def test_archivistlocator_7z():
+    test_locator = \
+        f'dl+archive:{some_key}#path=dir/file.csv&size=234&atype=7z'
+    al = ArchivistLocator.from_str(test_locator)
+    assert al.atype == ArchiveType.sevenzip
+    # round trip
+    assert str(al) == test_locator
 
 
 def test_archivistlocatori_errors():
@@ -54,6 +76,8 @@ def test_archivistlocatori_errors():
         f'dl+archive:{some_key}#path=../dd',
         # cannot work with unknown archive type
         f'dl+archive:{some_key}#path=good&size=123&atype=eh!',
+        # labels are matched, not enum member names
+        f'dl+archive:{some_key}#path=good&size=123&atype=sevenzip',
     ):
         with pytest.raises(ValueError):
             ArchivistLocator.from_str(wrong)

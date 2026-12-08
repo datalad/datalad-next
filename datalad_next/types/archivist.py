@@ -24,6 +24,12 @@ _archive_member_props = re.compile(
     # archive type label is optional
     '(&atype=(?P<atype>[a-z0-9]+)|)'
 )
+# archive file name extensions that identify an archive type
+_suffix2atype = {
+    **{f'.{t.value}': t for t in ArchiveType},
+    '.deb': ArchiveType.ar,
+    '.lha': ArchiveType.lzh,
+}
 
 
 @dataclass
@@ -57,8 +63,9 @@ class ArchivistLocator:
         dl+archive:<archive-key>#path=<path-in-archive>&size=<size-in-bytes>
 
     ``atype`` declares the type of the containing archive using a label.
-    Currently recognized labels are ``tar`` (a TAR archive, compressed or not),
-    and ``zip`` (a ZIP archive). See
+    Recognized labels include ``tar`` (a TAR archive, compressed or not),
+    ``zip`` (a ZIP archive), and labels for formats supported by 7-Zip, such
+    as ``7z`` or ``rar``. See
     :class:`~datalad_next.types.enums.ArchiveType` for all recognized labels.
 
     If no type information is given, :func:`ArchivistLocator.from_str()` will
@@ -124,19 +131,17 @@ class ArchivistLocator:
         if atype is not None:
             # if given, most be known type
             try:
-                atype = getattr(ArchiveType, atype)
-            except AttributeError as e:
+                atype = ArchiveType(atype)
+            except ValueError as e:
                 raise ValueError(
                     'dl+archives locator archive type unrecognized') from e
 
         if atype is None and akey.backend.endswith('E'):
             # try by key name extension
             suf = PurePosixPath(akey.name).suffixes
-            if '.zip' == suf[-1]:
-                atype = ArchiveType.zip
-            elif '.tar' in suf:
-                atype = ArchiveType.tar
-            elif '.tgz' in suf:
+            if suf and suf[-1] in _suffix2atype:
+                atype = _suffix2atype[suf[-1]]
+            elif '.tar' in suf or '.tgz' in suf:
                 atype = ArchiveType.tar
 
         return cls(

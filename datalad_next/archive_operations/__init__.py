@@ -8,9 +8,11 @@ Available handlers:
 .. autosummary::
    :toctree: generated
 
+   SevenZipArchiveOperations
    TarArchiveOperations
    ZipArchiveOperations
 """
+from .sevenzip import SevenZipArchiveOperations
 from .tarfile import TarArchiveOperations
 from .zipfile import ZipArchiveOperations
 
